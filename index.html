@@ -335,7 +335,7 @@ async function boot() {
       await rpc('mic_seed_templates', {p_data: std}); b = await rpc('mic_boot');
       toast(T('Standard F52 checklists loaded', 'Senarai semak F52 standard dimuatkan'));
     }
-    S.tpls = b.templates; S.today = b.today; if (!S.date) S.date = S.today;
+    S.tpls = b.templates; S.critBM = null; S.today = b.today; if (!S.date) S.date = S.today;
     route();
   } catch (e) { fail(e); if (!S.me) vLogin(); }
 }
@@ -487,7 +487,7 @@ function f52Table(t, rounds, sh, date, o) {
         const sig = v => o.screen ? (i === 0 ? '<td class="sig" rowspan="' + n + '">' + esc(v) + '</td>' : '') : '<td class="vcol" style="' + edge(i) + '">' + (i === 0 && v ? '<span>' + esc(v) + '</span>' : '') + '</td>';
         h += '<tr' + (minH > 5 ? ' style="height:' + minH + 'mm"' : '') + '>' +
           (hasSec ? (o.screen ? (i === 0 ? '<td class="sec" rowspan="' + n + '">' + esc(secT) + '</td>' : '') : '<td class="vcol secp" style="' + edge(i) + '">' + (i === 0 ? '<span>' + esc(secT) + '</span>' : '') + '</td>') : '') +
-          '<td class="part' + (it.flag ? ' flag' : '') + '">' + esc(it.name) + '</td><td class="crit">' + esc(it.crit) + (o.photos && !same && it.imgs && it.imgs.length ? '<br>' + it.imgs.map(u => '<img src="' + esc(u) + '" alt="" loading="' + (o.screen ? 'lazy' : 'eager') + '">').join('') : '') + '</td>' +
+          '<td class="part' + (it.flag ? ' flag' : '') + '">' + esc(it.name) + '</td><td class="crit">' + esc(o.screen ? critOf(it) : it.crit) + (o.photos && !same && it.imgs && it.imgs.length ? '<br>' + it.imgs.map(u => '<img src="' + esc(u) + '" alt="" loading="' + (o.screen ? 'lazy' : 'eager') + '">').join('') : '') + '</td>' +
           cols.map(r => ansCells(t, it, r)).join('') + sig(chk) + sig(ver) + '</tr>';
       });
     });
@@ -688,7 +688,7 @@ function itemHtml(it, edit) {
     body = '<div class="rd">' + (st === 'ok' ? '<span class="chip ok">Condition: OK</span><span class="chip ok">Presence: /</span>' : st === 'ng' ? '<span class="chip bad">Condition: NOT OK</span><span class="chip ok">Presence: /</span>' : st === 'miss' ? '<span class="chip bad">Presence: X (' + T('missing', 'tiada') + ')</span>' : st === 'na' ? '<span class="chip">N/A</span>' : '<span class="chip warn">' + T('Not inspected', 'Belum diperiksa') + '</span>') + (a.r ? '<span class="small">' + esc(a.r) + '</span>' : '') + '</div>';
     if (st === 'ng' || st === 'miss') body += rvHtml(it, a);
   }
-  return '<div class="item a-' + (st === 'miss' ? 'ng' : st) + '" id="it-' + it.id + '"><div>' + ph + '</div><div><div class="nm">' + esc(it.name) + (it.flag ? ' <span class="chip warn">' + T('To review', 'Perlu semakan') + '</span>' : '') + '</div><div class="cr">' + (esc(it.crit) || '<span class="muted">' + T('(criteria not defined yet)', '(kriteria belum ditetapkan)') + '</span>') + '</div>' + (it.more && it.more.length ? '<button type="button" class="btn sm gn" data-act="zoom2" data-id="' + it.id + '">&#128247; ' + T('Good / No Good photos', 'Gambar Baik / Tidak Baik') + ' (' + it.more.length + ')</button>' : '') + '</div><div class="full">' + body + '</div></div>';
+  return '<div class="item a-' + (st === 'miss' ? 'ng' : st) + '" id="it-' + it.id + '"><div>' + ph + '</div><div><div class="nm">' + esc(it.name) + (it.flag ? ' <span class="chip warn">' + T('To review', 'Perlu semakan') + '</span>' : '') + '</div><div class="cr">' + (esc(critOf(it)) || '<span class="muted">' + T('(criteria not defined yet)', '(kriteria belum ditetapkan)') + '</span>') + '</div>' + (it.more && it.more.length ? '<button type="button" class="btn sm gn" data-act="zoom2" data-id="' + it.id + '">&#128247; ' + T('Good / No Good photos', 'Gambar Baik / Tidak Baik') + ' (' + it.more.length + ')</button>' : '') + '</div><div class="full">' + body + '</div></div>';
 }
 function rvHtml(it, a) {
   const v = a.rv, CL = {minor: T('Minor issue', 'Isu kecil'), major: T('Major issue', 'Isu besar')};
@@ -698,6 +698,10 @@ function rvHtml(it, a) {
   if (S.canReview) h += '<textarea data-rvn="' + it.id + '" maxlength="300" placeholder="' + T('Decision note (required for Can proceed), e.g. why it is safe, F45 no.', 'Catatan keputusan (wajib untuk Boleh teruskan), cth. sebab selamat, no. F45') + '">' + esc(v ? v.r : '') + '</textarea><div class="rvb"><button type="button" class="go" data-act="rv" data-id="' + it.id + '" data-s="minor" data-d="go">' + T('Minor: can proceed', 'Kecil: boleh teruskan') + '</button><button type="button" class="hold" data-act="rv" data-id="' + it.id + '" data-s="minor" data-d="hold">' + T('Minor: hold', 'Kecil: tahan') + '</button><button type="button" class="hold" data-act="rv" data-id="' + it.id + '" data-s="major" data-d="hold">' + T('Major: hold + F45', 'Besar: tahan + F45') + '</button></div>';
   return h + '</div>';
 }
+// Condition criteria in the screen language. BM comes from the part itself, or from any current checklist with the
+// same English wording (so inspections started before a translation was added still show BM). Printouts stay English.
+function critBMMap() { const m = {}; (S.tpls || []).forEach(t => allItems(t).forEach(i => { if (i.crit && i.crit_bm) m[i.crit] = i.crit_bm; })); return m; }
+function critOf(it) { if (LANG !== 'bm' || !it.crit) return it.crit; if (it.crit_bm) return it.crit_bm; if (!S.critBM) S.critBM = critBMMap(); return S.critBM[it.crit] || it.crit; }
 function findItem(id) { return allItems(S.sheet.template).find(i => i.id === id); }
 function setAns(id, v) {
   const old = S.ans[id] || {}, r = old.r || '';
@@ -795,7 +799,7 @@ async function vSetup(key) {
   e.sections.forEach((s, si) => {
     h += '<div class="card" style="margin-top:12px"><div class="row"><label class="f" style="flex:1;margin:0"><span>' + T('Section', 'Seksyen') + ' ' + (si + 1) + '</span><input type="text" data-sf="' + si + '" value="' + esc(s.title) + '"></label><button class="btn sm bad" data-act="tdelsec" data-s="' + si + '">' + T('Delete section', 'Padam seksyen') + '</button></div>';
     s.items.forEach((it, ii) => {
-      h += '<div class="ed-item"><label class="f" style="margin:0"><span>' + T('Part', 'Bahagian') + '</span><input type="text" data-if="name" data-s="' + si + '" data-i="' + ii + '" value="' + esc(it.name) + '"></label><label class="f" style="margin:0"><span>Condition criteria</span><textarea data-if="crit" data-s="' + si + '" data-i="' + ii + '">' + esc(it.crit) + '</textarea></label>' +
+      h += '<div class="ed-item"><label class="f" style="margin:0"><span>' + T('Part', 'Bahagian') + '</span><input type="text" data-if="name" data-s="' + si + '" data-i="' + ii + '" value="' + esc(it.name) + '"></label><label class="f" style="margin:0"><span>Condition criteria</span><textarea data-if="crit" data-s="' + si + '" data-i="' + ii + '">' + esc(it.crit) + '</textarea><span style="margin-top:6px">' + T('Condition criteria in BM (shown on screen only)', 'Kriteria keadaan dalam BM (dipapar di skrin sahaja)') + '</span><textarea data-if="crit_bm" data-s="' + si + '" data-i="' + ii + '">' + esc(it.crit_bm || '') + '</textarea></label>' +
         '<div class="row" style="padding-top:20px">' + (it.imgs && it.imgs[0] ? '<img src="' + esc(it.imgs[0]) + '" alt="" style="width:42px;height:42px;object-fit:cover;border-radius:6px" loading="lazy">' : '') + (it.more && it.more.length ? '<span class="chip info" title="' + T('Good / No Good guide photos', 'Gambar panduan Baik / Tidak Baik') + '">&#128247; ' + it.more.length + '</span>' : '') + '<label class="small nowrap"><input type="checkbox" data-if="flag" data-s="' + si + '" data-i="' + ii + '"' + (it.flag ? ' checked' : '') + '> ' + T('To review', 'Perlu semakan') + '</label>' +
         '<button class="btn sm" data-act="tmove" data-s="' + si + '" data-i="' + ii + '" data-n="-1" aria-label="Move up"' + (ii ? '' : ' disabled') + '>&#9650;</button><button class="btn sm" data-act="tmove" data-s="' + si + '" data-i="' + ii + '" data-n="1" aria-label="Move down"' + (ii < s.items.length - 1 ? '' : ' disabled') + '>&#9660;</button><button class="btn sm bad" data-act="tdel" data-s="' + si + '" data-i="' + ii + '" aria-label="Delete part">&#10005;</button></div></div>';
     });
@@ -809,8 +813,8 @@ async function saveTpl() {
   const e = S.ed;
   if (e.sections.some(s => s.items.some(i => !String(i.name).trim()))) return toast(T('Every part needs a name', 'Setiap bahagian perlu nama'), true);
   e.sections = e.sections.filter(s => s.items.length);
-  e.sections.forEach(s => { s.ref = /__/.test(s.title) || undefined; s.items.forEach(i => { i.name = i.name.trim(); i.crit = String(i.crit || '').trim(); if (!i.flag) delete i.flag; }); });
-  try { await rpc('mic_save_template', {p_key: e.key, p_data: e}); const b = await rpc('mic_boot'); S.tpls = b.templates; S.ed = null; toast(T('Checklist saved', 'Senarai semak disimpan')); go('setup'); } catch (x) { fail(x); }
+  e.sections.forEach(s => { s.ref = /__/.test(s.title) || undefined; s.items.forEach(i => { i.name = i.name.trim(); i.crit = String(i.crit || '').trim(); i.crit_bm = String(i.crit_bm || '').trim(); if (!i.crit_bm) delete i.crit_bm; if (!i.flag) delete i.flag; }); });
+  try { await rpc('mic_save_template', {p_key: e.key, p_data: e}); const b = await rpc('mic_boot'); S.tpls = b.templates; S.critBM = null; S.ed = null; toast(T('Checklist saved', 'Senarai semak disimpan')); go('setup'); } catch (x) { fail(x); }
 }
 
 /* ---------- Admin: users ---------- */
@@ -899,8 +903,8 @@ document.addEventListener('click', async e => {
     else if (a === 'refresh') { await route(); toast(T('Up to date', 'Dikemas kini')); }
     else if (a === 'open') go(d.h);
     else if (a === 'start') { el.disabled = true; const id = await rpc('mic_start_round', {p_machine: d.k, p_date: d.d, p_time: nowHM(), p_batch: ''}); go('round/' + d.k + '/' + d.d + '/' + id); }
-    else if (a === 'zoom') { const it = findItem(d.id); lightbox(it.imgs, '<b>' + esc(it.name) + '</b><br>' + esc(it.crit), it.more); }
-    else if (a === 'zoom2') { const it = findItem(d.id); lightbox([], '<b>' + esc(it.name) + '</b><br>' + esc(it.crit), it.more); }
+    else if (a === 'zoom') { const it = findItem(d.id); lightbox(it.imgs, '<b>' + esc(it.name) + '</b><br>' + esc(critOf(it)), it.more); }
+    else if (a === 'zoom2') { const it = findItem(d.id); lightbox([], '<b>' + esc(it.name) + '</b><br>' + esc(critOf(it)), it.more); }
     else if (a === 'ans') setAns(d.id, d.v);
     else if (a === 'rv') { const note = ($('[data-rvn="' + d.id + '"]') || {}).value || ''; if (d.d === 'go' && !note.trim()) { $('[data-rvn="' + d.id + '"]').focus(); return toast(T('Please write why the machine can proceed', 'Sila tulis sebab mesin boleh diteruskan'), true); } const y = window.scrollY; await rpc('mic_review_item', {p_round: S.round.id, p_item: d.id, p_sev: d.s, p_dec: d.d, p_note: note}); await vRound(S.rkey, S.rdate, S.round.id); window.scrollTo(0, y); toast(d.d === 'go' ? T('Decision saved: can proceed', 'Keputusan disimpan: boleh teruskan') : T('Decision saved: HOLD', 'Keputusan disimpan: TAHAN')); }
     else if (a === 'submit') await submitRound();

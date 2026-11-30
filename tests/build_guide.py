@@ -3,7 +3,7 @@ Run from the repo root after tests/guide_shots.py:  python3 tests/build_guide.py
 import os, html, threading, http.server, functools
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 URL = 'https://gfbtammy-droid.github.io/gfb-machine-inspection/'
-UPDATED = '25/11/2026'
+UPDATED = '30/11/2026'
 # Each chapter: (id, who, EN title, BM title, [steps]).  Step: (image key or '', EN html, BM html).  'wide' images are PC screens.
 WIDE = {'records', 'users', 'add-user', 'setup', 'form-view', 'delete'}
 C = [
@@ -114,6 +114,7 @@ def lang_block(L):
            ('Admin can delete a record, with a reason that is kept in a log.', 'Admin boleh memadam rekod, dengan sebab yang disimpan dalam log.'),
            ('Good / No Good example photos added for IBC, Drum Mixer and Semi-Auto Packing parts.', 'Gambar contoh Baik / Tidak Baik ditambah untuk bahagian IBC, Drum Mixer dan Semi-Auto Packing.'),
            ('Admin can set the next batch number and correct the batch number of an inspection.', 'Admin boleh menetapkan nombor batch seterusnya dan membetulkan nombor batch sesuatu pemeriksaan.'),
+           ('Condition criteria are shown in Bahasa Malaysia when the app is in BM (the printed F52 stays in English).', 'Kriteria keadaan dipapar dalam Bahasa Malaysia apabila aplikasi dalam BM (cetakan F52 kekal dalam Bahasa Inggeris).'),
            ('This guide is inside the app under the Guide tab.', 'Panduan ini ada dalam aplikasi di bawah tab Panduan.')]
     h += '<section class="ch flow new"><h2>%s</h2><ul>%s</ul></section>' % (T('What is new (%s)' % UPDATED, 'Apa yang baharu (%s)' % UPDATED), ''.join('<li>%s</li>' % x[i] for x in NEW))
     h += ''.join(chapter(n + 1, c, L) for n, c in enumerate(C))
