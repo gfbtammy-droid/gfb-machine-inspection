@@ -5,7 +5,8 @@
     {id: 'u1', email: 'admin@demo.my', name: 'Demo Admin', funcs: ['fill', 'check', 'verify', 'admin'], active: true},
     {id: 'u2', email: 'ali@mic.gfbfood.com', name: 'Ali bin Abu', funcs: ['fill'], active: true},
     {id: 'u3', email: 'siti@mic.gfbfood.com', name: 'Siti QC', funcs: ['fill', 'check'], active: true},
-    {id: 'u4', email: 'farah@demo.my', name: 'Farah Exec', funcs: ['fill', 'check', 'verify'], active: true}
+    {id: 'u4', email: 'farah@demo.my', name: 'Farah Exec', funcs: ['fill', 'check', 'verify'], active: true},
+    {id: 'u5', email: 'bala@mic.gfbfood.com', name: 'Bala Krishnan', funcs: ['fill'], active: true, listed: false}
   ];
   const DB = {users: U, tpls: [], insp: [], log: [], ctr: {}, del: []};
   window.__DB = DB;
@@ -16,7 +17,8 @@
   const has = x => me && me.active && me.funcs.includes(x);
   const need = r => { if (!me) E('Sila log masuk / Please sign in'); if (rk() < r) E('Akaun anda tidak dibenarkan untuk tindakan ini / Your account is not allowed to do this'); };
   const isNg = x => x.c === 'ng' || x.p === 'n';
-  const rj = (r, full) => { const o = Object.assign({}, r); o.rv_pending = Object.values(r.items).filter(x => isNg(x) && !x.rv).length; o.rv_hold = Object.values(r.items).filter(x => x.rv && x.rv.d === 'hold').length; if (!full) { delete o.items; delete o.refs; } return o; };
+  const hands = r => [...new Set([r.done_by].concat(Object.values(r.items).map(x => x.by).filter(Boolean)))];
+  const rj = (r, full) => { const o = Object.assign({}, r); o.hands = hands(r); const nm = []; Object.values(r.items).sort((x, y) => (x.at || '') < (y.at || '') ? -1 : 1).forEach(x => { if (x.bn && !nm.includes(x.bn)) nm.push(x.bn); }); o.done_names = nm; o.rv_pending = Object.values(r.items).filter(x => isNg(x) && !x.rv).length; o.rv_hold = Object.values(r.items).filter(x => x.rv && x.rv.d === 'hold').length; if (!full) { delete o.items; delete o.refs; } return o; };
   const findR = id => { for (const i of DB.insp) { const r = i.rounds.find(x => x.id === id); if (r) return [i, r]; } E('Pusingan tidak dijumpai / Round not found'); };
   const lg = (act, i, detail) => DB.log.push({at: new Date().toISOString(), name: me.name, act, insp: i && i.id, detail});
   const F = {
@@ -43,26 +45,36 @@
       i.rounds.push(r); lg('round_start', i, {round: r.seq}); return r.id;
     },
     mic_save_round(a) {
-      need(1); const [i, r] = findR(a.p_id); if (r.done_by !== me.id && rk() < 4) E('x / Only the person who started this round can fill it in'); if (r.status !== 'draft') E('Pusingan ini telah dihantar / This round has already been submitted');
-      let missing = 0, bad = 0; const clean = {};
-      i.template.sections.forEach(s => s.items.forEach(it => { const x = (a.p_items || {})[it.id]; if (x && x.c && (x.c === 'na' || x.p)) { if (x.c === 'ng' || x.p === 'n') { bad++; if (a.p_submit && !String(x.r || '').trim()) E('x / Please write a remark for every part that is Not OK or missing'); } clean[it.id] = {c: x.c, p: x.c === 'na' ? '' : x.p, r: x.r || ''}; } else missing++; }));
+      need(1); const [i, r] = findR(a.p_id); if (!has('fill') && rk() < 4) E('x / Your account is not allowed to do this'); if (r.status !== 'draft') E('Pusingan ini telah dihantar / This round has already been submitted');
+      let missing = 0, bad = 0; const clean = {}, now = new Date().toISOString();
+      i.template.sections.forEach(s => s.items.forEach(it => { const o = r.items[it.id], x = (a.p_items || {})[it.id] || o; if (x && x.c && (x.c === 'na' || x.p)) { if (x.c === 'ng' || x.p === 'n') { bad++; if (a.p_submit && !String(x.r || '').trim()) E('x / Please write a remark for every part that is Not OK or missing'); } const p = x.c === 'na' ? '' : x.p, rm = String(x.r || '').trim(); const same = o && o.c === x.c && o.p === p && (o.r || '') === rm && o.by;
+        const n = {c: x.c, p, r: rm, by: same ? o.by : me.id, bn: same ? o.bn : me.name, at: same ? o.at : now}; const ph = (x.c === 'ng' || p === 'n') && Array.isArray(x.ph) ? x.ph.filter(q => q.startsWith(r.id + '/')).slice(0, 3) : []; if (ph.length) n.ph = ph; clean[it.id] = n; } else missing++; }));
       if (a.p_submit && missing) E(missing + ' bahagian belum diperiksa / ' + missing + ' part(s) not yet inspected');
       if (a.p_submit && !a.p_time) E('Masa diperlukan / Time is required');
       if (a.p_submit && !/^\d{6}-\d+$/.test(r.batch)) { const ym = i.date.slice(0, 7).replace('-', ''); do { DB.ctr[ym] = (DB.ctr[ym] || 0) + 1; r.batch = ym + '-' + String(DB.ctr[ym]).padStart(3, '0'); } while (DB.insp.some(x => x.rounds.some(y => y !== r && y.batch === r.batch))); }
-      Object.assign(r, {time: a.p_time, refs: a.p_refs || {}, items: clean, ng: bad, status: a.p_submit ? 'submitted' : 'draft', submitted_at: a.p_submit ? new Date().toISOString() : null, updated_at: new Date().toISOString()});
+      Object.assign(r, {time: a.p_time, refs: a.p_refs || {}, items: clean, ng: bad, status: a.p_submit ? 'submitted' : 'draft', submitted_at: a.p_submit ? now : null, submit_name: a.p_submit ? me.name : null, updated_at: now});
       if (a.p_submit) { r.note = null; lg('round_submit', i, {round: r.seq}); }
       return {status: r.status, ng: bad, missing, batch: r.batch};
     },
     mic_delete_round(a) { need(1); const [i, r] = findR(a.p_id); if (r.status !== 'draft') E('x / Only a draft can be deleted'); i.rounds = i.rounds.filter(x => x !== r); if (!i.rounds.length) DB.insp = DB.insp.filter(x => x !== i); },
     mic_check_round(a) {
       need(1); if (!has('check')) E('x / Your account is not allowed to do this'); const [i, r] = findR(a.p_id); if (i.status === 'verified') E('x / This checklist has already been verified');
-      if (a.p_ok) { if (r.status !== 'submitted') E('x / This round is not waiting for a check'); if (r.done_by === me.id) E('x / You cannot check your own inspection'); if (Object.values(r.items).some(x => isNg(x) && !x.rv)) E('x / Decide Can proceed or Hold for every Not OK part first'); Object.assign(r, {status: 'checked', check_by: me.id, check_name: me.name, check_at: new Date().toISOString(), note: a.p_note || null}); lg('round_check', i, {round: r.seq, note: a.p_note}); }
+      if (a.p_ok) { if (r.status !== 'submitted') E('x / This round is not waiting for a check'); if (hands(r).includes(me.id)) E('x / You cannot check your own inspection'); if (Object.values(r.items).some(x => isNg(x) && !x.rv)) E('x / Decide Can proceed or Hold for every Not OK part first'); Object.assign(r, {status: 'checked', check_by: me.id, check_name: me.name, check_at: new Date().toISOString(), note: a.p_note || null}); lg('round_check', i, {round: r.seq, note: a.p_note}); }
       else { if (!a.p_note) E('x / Please give a reason'); Object.assign(r, {status: 'draft', check_by: null, check_name: null, check_at: null, submitted_at: null, note: a.p_note}); lg('round_return', i, {round: r.seq, reason: a.p_note}); }
     },
-    mic_review_item(a) { need(1); if (!has('check') && !has('verify')) E('x / Your account is not allowed to do this'); const [i, r] = findR(a.p_round); if (i.status === 'verified') E('x / This checklist has already been verified'); if (r.done_by === me.id) E('x / You cannot decide on your own inspection'); const x = r.items[a.p_item]; const d = a.p_sev === 'major' ? 'hold' : a.p_dec; if (d === 'go' && !String(a.p_note).trim()) E('x / Please write why the machine can proceed'); x.rv = {s: a.p_sev, d, r: a.p_note, by: me.id, name: me.name, at: new Date().toISOString()}; lg('item_review', i, {round: r.seq, note: a.p_note}); },
+    mic_review_item(a) { need(1); if (!has('check') && !has('verify')) E('x / Your account is not allowed to do this'); const [i, r] = findR(a.p_round); if (i.status === 'verified') E('x / This checklist has already been verified'); if (hands(r).includes(me.id)) E('x / You cannot decide on your own inspection');
+      const x = r.items[a.p_item], cur = x.rv, note = String(a.p_note || '').trim(); let f = String(a.p_form || '').trim();
+      if (cur && cur.s === 'major' && !has('verify')) E('x / Only Verify by (Production Executive / Management) can change a Major issue decision');
+      if (a.p_sev === 'major' && a.p_dec === 'go' && (!has('verify') || !cur || cur.s !== 'major')) E('x / Only Verify by can release a Major hold');
+      if (a.p_dec === 'go' && !note) E('x / Please write why the machine can proceed');
+      if (a.p_sev === 'major' && !f && cur) f = cur.f || ''; if (a.p_sev === 'minor') f = '';
+      if (cur && cur.s === a.p_sev && cur.d === a.p_dec && (cur.r || '') === note && (cur.f || '') === f) return;
+      const act = cur && cur.s === 'major' && cur.d === 'hold' && a.p_dec === 'go' ? 'release' : cur ? 'change' : 'decide';
+      if (cur) x.rh = (x.rh || []).concat([cur]);
+      x.rv = {s: a.p_sev, d: a.p_dec, r: note, f, act, by: me.id, name: me.name, at: new Date().toISOString()}; lg('item_review', i, {round: r.seq, note}); },
     mic_verify(a) {
       need(1); if (!has('verify')) E('x / Your account is not allowed to do this'); const i = DB.insp.find(x => x.id === a.p_id); if (i.rounds.some(r => r.status !== 'checked')) E('x / Every round must be checked (Check by) first');
-      if (i.rounds.some(r => r.done_by === me.id || r.check_by === me.id)) E('x / You cannot verify a checklist that you filled in or checked yourself');
+      if (i.rounds.some(r => hands(r).includes(me.id) || r.check_by === me.id)) E('x / You cannot verify a checklist that you filled in or checked yourself');
       Object.assign(i, {status: 'verified', verify_by: me.id, verify_name: me.name, verify_at: new Date().toISOString(), verify_note: a.p_note || null}); lg('verify', i, {note: a.p_note});
     },
     mic_batch_info() { need(4); const now = today().slice(0, 7).replace('-', ''); const used = {}; DB.insp.forEach(i => i.rounds.forEach(r => { if (/^\d{6}-\d+$/.test(r.batch)) { const ym = r.batch.slice(0, 6), n = +r.batch.slice(7); used[ym] = Math.max(used[ym] || 0, n); } }));
@@ -83,6 +95,11 @@
         async resetPasswordForEmail() { return {error: null}; },
         onAuthStateChange() { return {data: {subscription: {unsubscribe() {}}}}; }
       },
+      storage: {from(b) { return {
+        async upload(p, blob) { if (!has('fill')) return {error: {message: 'new row violates row-level security policy'}}; const id = p.split('/')[0], f = findR(id)[1]; if (f.status !== 'draft') return {error: {message: 'new row violates row-level security policy'}}; DB.files = DB.files || {}; DB.files[p] = URL.createObjectURL(blob); return {data: {path: p}, error: null}; },
+        async createSignedUrls(ps) { DB.files = DB.files || {}; return {data: ps.map(p => ({path: p, signedUrl: DB.files[p] || null})), error: null}; },
+        async remove(ps) { ps.forEach(p => delete (DB.files || {})[p]); return {data: [], error: null}; }
+      }; }},
       functions: {async invoke(name, o) { const b = o.body; if (!has('admin')) return {data: {ok: false, error: 'not_admin'}, error: null}; const e = b.username + '@mic.gfbfood.com'; if (DB.users.some(x => x.email === e)) return {data: {ok: false, error: 'taken'}, error: null}; DB.users.push({id: 'u' + (DB.users.length + 1), email: e, name: b.name, funcs: ['fill'], active: false, listed: false}); return {data: {ok: true}, error: null}; }},
       async rpc(fn, args) { try { const d = F[fn](args || {}); return {data: d === undefined ? null : JSON.parse(JSON.stringify(d)), error: null}; } catch (e) { if (e && e.message && !(e instanceof Error)) return {data: null, error: e}; throw e; } }
     };

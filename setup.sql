@@ -87,6 +87,9 @@ update public.mic_users set funcs = (case role when 'admin' then '{fill,check,ve
                                      when 'checker' then '{fill,check}' else '{fill}' end)::text[] where funcs is null;
 alter table public.mic_users alter column funcs set default '{fill}'::text[];
 alter table public.mic_users alter column funcs set not null;
+-- who pressed Submit (an inspection can be shared by several operators; each part carries its own Done by)
+alter table public.mic_rounds add column if not exists submit_by uuid;
+alter table public.mic_rounds add column if not exists submit_name text;
 
 
 alter table public.mic_users       enable row level security;
@@ -280,10 +283,20 @@ begin
 end $$;
 
 -- ---------- reading ----------
+-- Everyone who answered a part of this inspection (plus the person who started it).
+create or replace function public.mic_hands(r public.mic_rounds) returns uuid[]
+language sql stable set search_path = public as $$
+  select array_agg(distinct x) from (select r.done_by as x
+     union select (e.value->>'by')::uuid from jsonb_each(r.items) e where e.value ? 'by') q where x is not null
+$$;
+
 create or replace function public.mic_round_json(r public.mic_rounds, p_full boolean) returns jsonb
 language sql stable set search_path = public as $$
   select jsonb_build_object('id', r.id, 'seq', r.seq, 'time', r.time_text, 'batch', r.batch, 'status', r.status, 'ng', r.ng,
-    'done_by', r.done_by, 'done_name', r.done_name, 'submitted_at', r.submitted_at,
+    'done_by', r.done_by, 'done_name', r.done_name, 'submitted_at', r.submitted_at, 'submit_name', r.submit_name,
+    'done_names', coalesce((select jsonb_agg(n order by f) from (select e.value->>'bn' as n, min(e.value->>'at') as f
+        from jsonb_each(r.items) e where coalesce(e.value->>'bn', '') <> '' group by 1) q), '[]'::jsonb),
+    'hands', to_jsonb(public.mic_hands(r)),
     'check_by', r.check_by, 'check_name', r.check_name, 'check_at', r.check_at, 'note', r.note, 'updated_at', r.updated_at,
     'rv_pending', (select count(*) from jsonb_each(r.items) e where (e.value->>'c' = 'ng' or e.value->>'p' = 'n') and e.value->'rv' is null),
     'rv_hold', (select count(*) from jsonb_each(r.items) e where e.value->'rv'->>'d' = 'hold'))
@@ -361,15 +374,16 @@ end $$;
 
 create or replace function public.mic_save_round(p_id uuid, p_time text, p_batch text, p_refs jsonb, p_items jsonb, p_submit boolean) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare uid uuid := auth.uid(); r public.mic_rounds; i public.mic_inspections; it record; a jsonb; c text; p text; rm text;
+declare uid uuid := auth.uid(); r public.mic_rounds; i public.mic_inspections; it record; a jsonb; o jsonb; c text; p text; rm text; v_ph jsonb;
         v_clean jsonb := '{}'::jsonb; missing int := 0; bad int := 0; v_refs jsonb := '{}'::jsonb; s record; v_batch text := ''; v_ym text; v_n int;
+        v_me text := public.mic_name(); v_now text := to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
 begin
   perform public.mic_must('any');
   select * into r from public.mic_rounds where id = p_id for update;
   if not found then raise exception 'Pusingan tidak dijumpai / Round not found'; end if;
   if r.batch ~ '^[0-9]{6}-[0-9]+$' then v_batch := r.batch; end if;
-  if r.done_by <> uid and not public.mic_can('admin') then
-    raise exception 'Hanya orang yang memulakan pusingan ini boleh mengisinya / Only the person who started this round can fill it in';
+  if not (public.mic_can('fill') or public.mic_can('admin')) then
+    raise exception 'Akaun anda tidak dibenarkan untuk tindakan ini / Your account is not allowed to do this';
   end if;
   if r.status <> 'draft' then
     raise exception 'Pusingan ini telah dihantar / This round has already been submitted';
@@ -377,7 +391,9 @@ begin
   select * into i from public.mic_inspections where id = r.inspection_id;
   if i.status = 'verified' then raise exception 'Senarai semak ini telah disahkan / This checklist has already been verified'; end if;
   for it in select x->>'id' as id from jsonb_array_elements(i.template->'sections') sec, jsonb_array_elements(sec->'items') x loop
-    a := coalesce(p_items->it.id, '{}'::jsonb);
+    -- the app sends only the parts changed on this device; parts not sent keep what is already saved
+    o := r.items->it.id;
+    a := coalesce(p_items->it.id, o, '{}'::jsonb);
     c := a->>'c'; p := a->>'p'; rm := left(btrim(coalesce(a->>'r', '')), 300);
     if c in ('ok','ng','na') and (c = 'na' or p in ('y','n')) then
       if c = 'na' then p := ''; end if;
@@ -385,7 +401,20 @@ begin
       if (c = 'ng' or p = 'n') and rm = '' and p_submit then
         raise exception 'Sila tulis catatan untuk setiap bahagian yang Tidak OK atau tiada / Please write a remark for every part that is Not OK or missing';
       end if;
-      v_clean := v_clean || jsonb_build_object(it.id, jsonb_build_object('c', c, 'p', p, 'r', rm));
+      -- photos of a Not OK / missing part: files in this inspection's own folder only, at most 3
+      v_ph := '[]'::jsonb;
+      if (c = 'ng' or p = 'n') and jsonb_typeof(a->'ph') = 'array' then
+        select coalesce(jsonb_agg(x), '[]'::jsonb) into v_ph from (select x from jsonb_array_elements_text(a->'ph') with ordinality t(x, n)
+          where x ~ ('^' || p_id::text || '/[A-Za-z0-9_-]{1,60}\.jpg$') order by n limit 3) q;
+      end if;
+      -- Done by for this part: kept if the answer did not change, otherwise the person saving it now
+      if o is not null and o->>'c' is not distinct from c and coalesce(o->>'p', '') = p and coalesce(o->>'r', '') = rm and o ? 'by' then
+        a := jsonb_build_object('c', c, 'p', p, 'r', rm, 'by', o->'by', 'bn', o->'bn', 'at', o->'at');
+      else
+        a := jsonb_build_object('c', c, 'p', p, 'r', rm, 'by', uid, 'bn', v_me, 'at', v_now);
+      end if;
+      if jsonb_array_length(v_ph) > 0 then a := a || jsonb_build_object('ph', v_ph); end if;
+      v_clean := v_clean || jsonb_build_object(it.id, a);
     else
       missing := missing + 1;
     end if;
@@ -413,6 +442,8 @@ begin
          refs = v_refs, items = v_clean, ng = bad, updated_at = now(),
          status = case when p_submit then 'submitted' else 'draft' end,
          submitted_at = case when p_submit then now() else null end,
+         submit_by = case when p_submit then uid else null end,
+         submit_name = case when p_submit then v_me else null end,
          note = case when p_submit then null else note end
    where id = p_id;
   update public.mic_inspections set updated_at = now() where id = i.id;
@@ -451,7 +482,7 @@ begin
   if i.status = 'verified' then raise exception 'Senarai semak ini telah disahkan / This checklist has already been verified'; end if;
   if p_ok then
     if r.status <> 'submitted' then raise exception 'Pusingan ini belum dihantar atau sudah disemak / This round is not waiting for a check'; end if;
-    if r.done_by = uid then
+    if uid = any(public.mic_hands(r)) then
       raise exception 'Anda tidak boleh menyemak pemeriksaan anda sendiri / You cannot check your own inspection';
     end if;
     if exists (select 1 from jsonb_each(r.items) e where (e.value->>'c' = 'ng' or e.value->>'p' = 'n') and e.value->'rv' is null) then
@@ -466,7 +497,7 @@ begin
       raise exception 'Hanya penyemak asal atau Admin boleh memulangkan pusingan yang telah disemak / Only the original checker or an Admin can return a checked round';
     end if;
     if btrim(coalesce(p_note, '')) = '' then raise exception 'Sila nyatakan sebab / Please give a reason'; end if;
-    update public.mic_rounds set status = 'draft', check_by = null, check_name = null, check_at = null, submitted_at = null,
+    update public.mic_rounds set status = 'draft', check_by = null, check_name = null, check_at = null, submitted_at = null, submit_by = null, submit_name = null,
            note = left(btrim(p_note), 300), updated_at = now() where id = p_id;
     perform public.mic_addlog('round_return', i.id, p_id, jsonb_build_object('round', r.seq, 'reason', p_note));
   end if;
@@ -475,11 +506,16 @@ end $$;
 
 -- ---------- decision on a Not OK / missing part ----------
 -- A person with Check by or Verify by classifies the issue (minor / major) and decides whether the
--- machine can proceed or must be held. A major issue is always Hold. Nobody decides on their own inspection.
-create or replace function public.mic_review_item(p_round uuid, p_item text, p_sev text, p_dec text, p_note text) returns void
+-- machine can proceed or must be held. A major issue is held and recorded on F45 (Machine Maintenance
+-- Upkeep Report). Only Verify by (Production Executive / Management) may change a Major hold, e.g.
+-- release it so the machine can proceed. Every earlier decision is kept in 'rh' (decision history).
+-- Nobody decides on an inspection they worked on.
+drop function if exists public.mic_review_item(uuid, text, text, text, text);
+create or replace function public.mic_review_item(p_round uuid, p_item text, p_sev text, p_dec text, p_note text, p_form text default null) returns void
 language plpgsql security definer set search_path = public as $$
-declare uid uuid := auth.uid(); r public.mic_rounds; i public.mic_inspections; a jsonb; v_dec text;
-        v_note text := left(btrim(coalesce(p_note, '')), 300);
+declare uid uuid := auth.uid(); r public.mic_rounds; i public.mic_inspections; a jsonb; cur jsonb; nv jsonb; v_act text;
+        v_note text := left(btrim(coalesce(p_note, '')), 300); v_form text := left(btrim(coalesce(p_form, '')), 40);
+        v_cur_hold boolean;
 begin
   perform public.mic_must('any');
   if not (public.mic_can('check') or public.mic_can('verify')) then
@@ -490,7 +526,7 @@ begin
   select * into i from public.mic_inspections where id = r.inspection_id;
   if i.status = 'verified' then raise exception 'Senarai semak ini telah disahkan / This checklist has already been verified'; end if;
   if r.status = 'draft' then raise exception 'Pemeriksaan ini belum dihantar / This inspection has not been submitted yet'; end if;
-  if r.done_by = uid then
+  if uid = any(public.mic_hands(r)) then
     raise exception 'Anda tidak boleh membuat keputusan untuk pemeriksaan anda sendiri / You cannot decide on your own inspection';
   end if;
   a := r.items->p_item;
@@ -498,15 +534,35 @@ begin
     raise exception 'Bahagian ini tidak ditanda Tidak OK / This part is not marked Not OK';
   end if;
   if p_sev not in ('minor','major') or p_dec not in ('go','hold') then raise exception 'Invalid decision'; end if;
-  v_dec := case when p_sev = 'major' then 'hold' else p_dec end;
-  if v_dec = 'go' and v_note = '' then
+  cur := a->'rv';
+  v_cur_hold := cur is not null and cur->>'s' = 'major' and cur->>'d' = 'hold';
+  if cur is not null and cur->>'s' = 'major' and not public.mic_can('verify') then
+    raise exception 'Hanya Verify by (Production Executive / Pengurusan) boleh mengubah keputusan Isu Besar / Only Verify by (Production Executive / Management) can change a Major issue decision';
+  end if;
+  if p_sev = 'major' and p_dec = 'go' then
+    if not public.mic_can('verify') then
+      raise exception 'Hanya Verify by boleh melepaskan tahanan Isu Besar / Only Verify by can release a Major hold';
+    end if;
+    if cur is null or cur->>'s' <> 'major' then
+      raise exception 'Tandakan sebagai Isu Besar: tahan dahulu / Mark it as Major: hold first';
+    end if;
+  end if;
+  if p_dec = 'go' and v_note = '' then
     raise exception 'Sila tulis sebab mesin boleh diteruskan / Please write why the machine can proceed';
   end if;
-  update public.mic_rounds set items = jsonb_set(items, array[p_item, 'rv'],
-           jsonb_build_object('s', p_sev, 'd', v_dec, 'r', v_note, 'by', uid, 'name', public.mic_name(), 'at', now())), updated_at = now()
-   where id = p_round;
+  if p_sev = 'major' and v_form = '' and cur is not null then v_form := coalesce(cur->>'f', ''); end if;
+  if p_sev = 'minor' then v_form := ''; end if;
+  v_act := case when v_cur_hold and p_dec = 'go' then 'release' when cur is null then 'decide' else 'change' end;
+  if cur is not null and cur->>'s' = p_sev and cur->>'d' = p_dec and coalesce(cur->>'r', '') = v_note and coalesce(cur->>'f', '') = v_form then
+    return;   -- nothing changed
+  end if;
+  nv := jsonb_build_object('s', p_sev, 'd', p_dec, 'r', v_note, 'f', v_form, 'act', v_act, 'by', uid, 'name', public.mic_name(), 'at', now());
+  a := a || jsonb_build_object('rv', nv);
+  if cur is not null then a := a || jsonb_build_object('rh', coalesce(a->'rh', '[]'::jsonb) || jsonb_build_array(cur)); end if;
+  update public.mic_rounds set items = jsonb_set(items, array[p_item], a), updated_at = now() where id = p_round;
   update public.mic_inspections set updated_at = now() where id = i.id;
-  perform public.mic_addlog('item_review', i.id, p_round, jsonb_build_object('round', r.seq, 'part', p_item, 'class', p_sev, 'decision', v_dec, 'note', v_note));
+  perform public.mic_addlog('item_review', i.id, p_round, jsonb_build_object('round', r.seq, 'part', p_item, 'class', p_sev, 'decision', p_dec,
+          'action', v_act, 'note', v_note, 'f45', v_form, 'previous', cur));
 end $$;
 
 -- ---------- Verify by ----------
@@ -524,7 +580,7 @@ begin
   if exists (select 1 from public.mic_rounds where inspection_id = p_id and status <> 'checked') then
     raise exception 'Semua pusingan mesti disemak (Check by) dahulu / Every round must be checked (Check by) first';
   end if;
-  if exists (select 1 from public.mic_rounds where inspection_id = p_id and (done_by = uid or check_by = uid)) then
+  if exists (select 1 from public.mic_rounds r where r.inspection_id = p_id and (uid = any(public.mic_hands(r)) or r.check_by = uid)) then
     raise exception 'Anda tidak boleh mengesahkan senarai semak yang anda sendiri isi atau semak / You cannot verify a checklist that you filled in or checked yourself';
   end if;
   update public.mic_inspections set status = 'verified', verify_by = uid, verify_name = public.mic_name(), verify_at = now(),
@@ -641,6 +697,32 @@ begin
   perform public.mic_addlog('batch_edit', i.id, p_round, jsonb_build_object('round', r.seq, 'old', r.batch, 'new', v_new, 'reason', left(btrim(p_reason), 300)));
 end $$;
 
+-- ---------- photos of Not OK parts (Supabase Storage, private bucket) ----------
+-- Path: <inspection round id>/<part id>-<random>.jpg. Anyone signed in may view; a person with Inspect may
+-- add or remove a photo only while that inspection is still a draft (before Submit).
+create or replace function public.mic_photo_ok(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select (public.mic_can('fill') or public.mic_can('admin'))
+     and p_name ~ '^[0-9a-f-]{36}/[A-Za-z0-9_-]{1,60}\.jpg$'
+     and exists (select 1 from public.mic_rounds r join public.mic_inspections i on i.id = r.inspection_id
+                  where r.id::text = split_part(p_name, '/', 1) and r.status = 'draft' and i.status = 'open')
+$$;
+
+do $$
+begin
+  if exists (select 1 from information_schema.tables where table_schema = 'storage' and table_name = 'buckets') then
+    insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values ('mic-photos', 'mic-photos', false, 3145728, array['image/jpeg'])
+    on conflict (id) do update set public = false, file_size_limit = 3145728, allowed_mime_types = array['image/jpeg'];
+    drop policy if exists mic_photos_read on storage.objects;
+    drop policy if exists mic_photos_add on storage.objects;
+    drop policy if exists mic_photos_remove on storage.objects;
+    create policy mic_photos_read on storage.objects for select to authenticated using (bucket_id = 'mic-photos' and public.mic_can('any'));
+    create policy mic_photos_add on storage.objects for insert to authenticated with check (bucket_id = 'mic-photos' and public.mic_photo_ok(name));
+    create policy mic_photos_remove on storage.objects for delete to authenticated using (bucket_id = 'mic-photos' and public.mic_photo_ok(name));
+  end if;
+end $$;
+
 -- ---------- who may call what ----------
 do $$
 declare f record;
@@ -648,7 +730,7 @@ begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public' and p.proname like 'mic\_%' loop
     execute format('revoke execute on function %s from public, anon', f.sig);
-    if f.proname in ('mic_addlog', 'mic_need', 'mic_must', 'mic_rank', 'mic_round_json', 'mic_batch_num') then
+    if f.proname in ('mic_addlog', 'mic_need', 'mic_must', 'mic_rank', 'mic_round_json', 'mic_batch_num', 'mic_hands') then
       execute format('revoke execute on function %s from authenticated', f.sig);
     else
       execute format('grant execute on function %s to authenticated', f.sig);
