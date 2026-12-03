@@ -21,6 +21,12 @@ VIDEOS = [('signin', 'Sign in and find your way around', 'Log masuk dan kenali a
           ('check', 'QC: decide and sign Check by', 'QC: buat keputusan dan tandatangan Check by', 'QC (Check by)', 'QC (Check by)'),
           ('verify', 'Release a hold and Verify by', 'Lepaskan tahanan dan Verify by', 'Production Executive (Verify by)', 'Production Executive (Verify by)'),
           ('pdf', 'PDF, printing and old records', 'PDF, cetakan dan rekod lama', 'Everyone', 'Semua pengguna')]
+INTRO = {'signin': "Hi there! In this short video, you will learn how to sign in to the Machine Inspection app and find your way around. Let's go!",
+         'inspect': "Hello! Ready to inspect a machine? Let's do it together, step by step. It only takes a few minutes.",
+         'share': "Hi! Sometimes two operators work on different stations of the same machine. Here's how you share one inspection.",
+         'check': "Hello QC! In this video, you'll learn how to decide on a Not OK part, and sign as Check by.",
+         'verify': "Hi! This video is for the Production Executive. You'll learn how to release a hold, and verify the checklist.",
+         'pdf': "Hello! Last one! Let's see how to download the PDF, print the F52 form, and find old records."}
 OVL = r"""(a) => {
   const [sel, cap, num] = a; document.querySelectorAll('.toast,.vovl').forEach(x => x.remove());
   const H = innerHeight; let top = false;
@@ -40,7 +46,7 @@ def run(lang, b):
     t = TXT[lang]; L = lambda en, bm: en if lang == 'en' else bm
     st = {'v': None, 'frames': [], 'n': 0}
 
-    def frame(path_img, dur): st['frames'].append((path_img, dur))
+    def frame(path_img, dur, say=''): st['frames'].append((path_img, dur, say))
     def S(en, bm, target=None, act=None):
         cap = L(en, bm); st['n'] += 1
         el = None
@@ -51,10 +57,10 @@ def run(lang, b):
         pg.evaluate(OVL, [el, cap, str(st['n'])]); pg.wait_for_timeout(120)
         p = os.path.join(TMP, lang, st['v'], '%02d.jpg' % len(st['frames']))
         Image.open(io.BytesIO(pg.screenshot())).convert('RGB').save(p, 'JPEG', quality=92)
-        frame(p, max(3.6, min(8.5, 2.2 + 0.055 * len(cap))))
+        frame(p, max(3.6, min(8.5, 2.2 + 0.055 * len(cap))), cap)
         pg.evaluate("document.querySelectorAll('.vovl').forEach(x=>x.remove());0")
         if act: act(); pg.wait_for_timeout(350)
-    def card(title, sub, foot, dur):
+    def card(title, sub, foot, dur, say=''):
         h = ('<html><body style="margin:0;width:360px;height:640px;background:linear-gradient(160deg,#0f3d2e,#1d6b50);color:#fff;font-family:system-ui,Segoe UI,Arial;display:flex;flex-direction:column;justify-content:center;padding:0 28px;box-sizing:border-box">'
              '<img src="http://127.0.0.1:8767/guide/gfb-logo.png" style="width:72px;background:#fff;border-radius:12px;padding:6px;margin-bottom:22px" onerror="this.remove()">'
              '<div style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.8">%s</div><div style="font-size:30px;font-weight:800;line-height:1.15;margin:10px 0 14px">%s</div>'
@@ -62,13 +68,13 @@ def run(lang, b):
             L('Machine Inspection Checklist (F52)', 'Senarai Semak Pemeriksaan Mesin (F52)'), title, sub, foot)
         cp = ctx.new_page(); cp.set_content(h); cp.wait_for_timeout(300)
         p = os.path.join(TMP, lang, st['v'], '%02d.jpg' % len(st['frames']))
-        Image.open(io.BytesIO(cp.screenshot())).convert('RGB').save(p, 'JPEG', quality=92); cp.close(); frame(p, dur)
+        Image.open(io.BytesIO(cp.screenshot())).convert('RGB').save(p, 'JPEG', quality=92); cp.close(); frame(p, dur, say)
     def begin(i):
         key, ten, tbm, wen, wbm = VIDEOS[i]; st['v'] = key; st['frames'] = []; st['n'] = 0
         os.makedirs(os.path.join(TMP, lang, key), exist_ok=True)
-        card(L(ten, tbm), L('For: ', 'Untuk: ') + L(wen, wbm), L('Video %d of %d. Screens from a test copy with made-up names.', 'Video %d daripada %d. Skrin daripada salinan ujian dengan nama rekaan.') % (i + 1, len(VIDEOS)), 3.5)
+        card(L(ten, tbm), L('For: ', 'Untuk: ') + L(wen, wbm), L('Video %d of %d. Screens from a test copy with made-up names.', 'Video %d daripada %d. Skrin daripada salinan ujian dengan nama rekaan.') % (i + 1, len(VIDEOS)), 3.5, INTRO[key])
     def end(nxt_en, nxt_bm):
-        card(L('Done', 'Selesai'), L(nxt_en, nxt_bm), L('Need help? Open the Guide tab in the app.', 'Perlu bantuan? Buka tab Panduan dalam aplikasi.'), 4)
+        card(L('Done', 'Selesai'), L(nxt_en, nxt_bm), L('Need help? Open the Guide tab in the app.', 'Perlu bantuan? Buka tab Panduan dalam aplikasi.'), 4, 'Great job! ' + nxt_en + ' See you in the next video!' if st['v'] != 'pdf' else 'Great job! You have finished all the video lessons. If you need help, open the Guide tab in the app. Have a good shift!')
         render(st['v'], list(st['frames']))
     def login(u):
         pg.fill('[name=uid]', u); pg.fill('[name=pw]', 'password1'); pg.click('#authf button[type=submit]'); pg.wait_for_selector('.grid')
@@ -195,9 +201,38 @@ def run(lang, b):
 def render(key, frames, lang=None):
     pass
 
+VOICE = None
+def say_fix(t):
+    import re
+    t = t.replace('"', '').replace('+ ', '').replace('No.', 'number').replace('QC', 'Q C').replace('N/A', 'N A').replace('PDF', 'P D F')
+    t = re.sub(r'\bOK\b', 'okay', t).replace('F45', 'F 45').replace('F52', 'F 52').replace(' x ', ' X ')
+    return t
+def tts(text, out):
+    global VOICE
+    import soundfile as sf
+    if VOICE is None:
+        from kokoro_onnx import Kokoro
+        VOICE = Kokoro(os.environ.get('KOKORO_MODEL', '/home/claude/tts/kokoro-v1.0.onnx'), os.environ.get('KOKORO_VOICES', '/home/claude/tts/voices-v1.0.bin'))
+    a, sr = VOICE.create(say_fix(text), voice=os.environ.get('VOICE_NAME', 'af_heart'), speed=float(os.environ.get('VOICE_SPEED', '1.05')), lang='en-us')
+    sf.write(out, a, sr); return a, sr
+
 def encode(lang, key, frames):
     d = os.path.join(TMP, lang, key); parts = []
-    for i, (p, dur) in enumerate(frames):
+    talk = lang == 'en' and os.environ.get('NO_VOICE') != '1' and os.path.exists(os.environ.get('KOKORO_MODEL', '/home/claude/tts/kokoro-v1.0.onnx'))
+    audio = []
+    if talk:
+        import numpy as np
+        fr = []
+        for i, (p, dur, say) in enumerate(frames):
+            if say:
+                a, sr = tts(say, os.path.join(d, 'say%02d.wav' % i)); lead = 0.6 if i == 0 else 0.35
+                dur = round(max(2.4, lead + len(a) / sr + 0.9) * 30) / 30
+                audio.append((lead, a, sr, dur))
+            else:
+                audio.append((0, None, 24000, dur))
+            fr.append((p, dur, say))
+        frames = fr
+    for i, (p, dur, say) in enumerate(frames):
         o = os.path.join(d, 'seg%02d.mp4' % i); tmp = o + '.part.mp4'
         vf = 'scale=720:1280,format=yuv420p,loop=-1:1,trim=duration=%.2f' % dur
         if i == 0: vf += ',fade=t=in:st=0:d=0.4'
@@ -208,6 +243,18 @@ def encode(lang, key, frames):
     n = [v[0] for v in VIDEOS].index(key) + 1
     out = os.path.join(OUT, 'v%d-%s-%s.mp4' % (n, key, lang)); tmp = out + '.part.mp4'
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', lst, '-c', 'copy', '-movflags', '+faststart', tmp], check=True)
+    if talk:
+        import numpy as np, soundfile as sf
+        sr = 24000; track = []
+        for lead, a, r, dur in audio:
+            seg = np.zeros(int(round(dur * 30)) * sr // 30, dtype=np.float32)
+            if a is not None:
+                s0 = int(lead * sr); n = min(len(a), len(seg) - s0); seg[s0:s0 + n] = a[:n]
+            track.append(seg)
+        wav = os.path.join(d, 'voice.wav'); sf.write(wav, np.concatenate(track) * 0.95, sr)
+        tmp2 = out + '.v.mp4'
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', tmp, '-i', wav, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '96k', '-ar', '48000', '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11', '-shortest', '-movflags', '+faststart', tmp2], check=True)
+        os.replace(tmp2, tmp)
     os.rename(tmp, out)
     Image.open(frames[0][0]).resize((360, 640)).save(out.replace('.mp4', '.jpg'), 'JPEG', quality=80)
     return out, sum(x[1] for x in frames)
@@ -223,6 +270,9 @@ if __name__ == '__main__':
             run(lang, b); print('recorded', lang)
         b.close()
     meta = {}
+    try:
+        for v in json.load(open(os.path.join(OUT, 'videos.json')))['videos']: meta[v['key']] = dict(v['files'])
+    except Exception: pass
     for (lang, key), (path, secs) in sorted(done.items()):
         meta.setdefault(key, {})[lang] = {'file': os.path.basename(path), 'secs': round(secs)}
         print(os.path.basename(path), round(secs), 's', os.path.getsize(path) // 1024, 'KB')

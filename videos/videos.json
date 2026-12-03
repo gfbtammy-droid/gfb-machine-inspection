@@ -7,13 +7,13 @@
    "who_en": "Everyone",
    "who_bm": "Semua pengguna",
    "files": {
-    "bm": {
-     "file": "v1-signin-bm.mp4",
-     "secs": 47
-    },
     "en": {
      "file": "v1-signin-en.mp4",
      "secs": 46
+    },
+    "bm": {
+     "file": "v1-signin-bm.mp4",
+     "secs": 47
     }
    }
   },
@@ -24,13 +24,13 @@
    "who_en": "Operator",
    "who_bm": "Operator",
    "files": {
+    "en": {
+     "file": "v2-inspect-en.mp4",
+     "secs": 101
+    },
     "bm": {
      "file": "v2-inspect-bm.mp4",
      "secs": 110
-    },
-    "en": {
-     "file": "v2-inspect-en.mp4",
-     "secs": 108
     }
    }
   },
@@ -41,13 +41,13 @@
    "who_en": "Operators",
    "who_bm": "Operator",
    "files": {
+    "en": {
+     "file": "v3-share-en.mp4",
+     "secs": 57
+    },
     "bm": {
      "file": "v3-share-bm.mp4",
      "secs": 62
-    },
-    "en": {
-     "file": "v3-share-en.mp4",
-     "secs": 60
     }
    }
   },
@@ -58,13 +58,13 @@
    "who_en": "QC (Check by)",
    "who_bm": "QC (Check by)",
    "files": {
+    "en": {
+     "file": "v4-check-en.mp4",
+     "secs": 75
+    },
     "bm": {
      "file": "v4-check-bm.mp4",
      "secs": 75
-    },
-    "en": {
-     "file": "v4-check-en.mp4",
-     "secs": 74
     }
    }
   },
@@ -75,13 +75,13 @@
    "who_en": "Production Executive (Verify by)",
    "who_bm": "Production Executive (Verify by)",
    "files": {
+    "en": {
+     "file": "v5-verify-en.mp4",
+     "secs": 59
+    },
     "bm": {
      "file": "v5-verify-bm.mp4",
      "secs": 64
-    },
-    "en": {
-     "file": "v5-verify-en.mp4",
-     "secs": 60
     }
    }
   },
@@ -92,13 +92,13 @@
    "who_en": "Everyone",
    "who_bm": "Semua pengguna",
    "files": {
+    "en": {
+     "file": "v6-pdf-en.mp4",
+     "secs": 35
+    },
     "bm": {
      "file": "v6-pdf-bm.mp4",
      "secs": 30
-    },
-    "en": {
-     "file": "v6-pdf-en.mp4",
-     "secs": 28
     }
    }
   }
