@@ -25,7 +25,7 @@ def run(lang, b):
     pg.goto('http://127.0.0.1:8766/index.html'); pg.wait_for_selector('#authf'); login('admin@demo.my'); signout()
     login('ali', go=False); shot('login', 640); pg.click('#authf button[type=submit]'); pg.wait_for_selector('.grid'); shot('today')
     drum(); shot('sheet-start', 560)
-    pg.click('[data-act=start]'); pg.wait_for_selector('.item'); pg.fill('#r-time', '08:05'); shot('round-top')
+    pg.click('[data-act=start]'); pg.wait_for_selector('.item'); pg.fill('#r-time', '08:05'); pg.fill('#r-job', 'B/N 24117'); shot('round-top')
     ids = pg.evaluate("Array.from(document.querySelectorAll('.item')).map(x=>x.id.slice(3))")
     pg.click('#it-%s [data-v=ok]' % ids[0]); pg.click('#it-%s [data-v=ok]' % ids[1]); pg.click('#it-%s [data-v=ng]' % ids[2]); pg.fill('[data-rm="%s"]' % ids[2], TXT[lang]['rm'])
     pg.evaluate("document.getElementById('it-%s').scrollIntoView({block:'center'});0" % ids[2]); shot('answers')

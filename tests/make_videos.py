@@ -96,7 +96,10 @@ def run(lang, b):
     S('Tap the machine you will use.', 'Tekan mesin yang akan anda guna.', '.mcard >> nth=0', lambda: (pg.click('.mcard >> nth=0'), pg.wait_for_selector('.f52')))
     S('Tap "+ Start new inspection" before production starts and at every product change-over.', 'Tekan "+ Mula pemeriksaan baharu" sebelum pengeluaran bermula dan setiap kali tukar produk.', '[data-act=start]',
       lambda: (pg.click('[data-act=start]'), pg.wait_for_selector('.item'), pg.fill('#r-time', '08:05')))
-    S('Check the time. You do not type the Batch No.: the system gives it after you submit.', 'Semak masa. Anda tidak perlu taip Batch No.: sistem akan memberinya selepas anda hantar.', '#r-time')
+    S('Check the time.', 'Semak masa.', '#r-time')
+    pg.fill('#r-job', 'B/N 24117')
+    S('Type the Batch No. of the production job this inspection was done after. It is required.', 'Taip Batch No. kerja pengeluaran yang mendahului pemeriksaan ini. Ia wajib.', '#r-job')
+    S('You do not type the Report Ref No. The system gives it after you submit.', 'Anda tidak perlu taip No. Rujukan Laporan. Sistem memberinya selepas anda hantar.', '.f .auto')
     I = ids()
     S('Check each part on the machine. If it is there and in good condition, tap "OK".', 'Periksa setiap bahagian mesin. Jika ada dan dalam keadaan baik, tekan "OK".', '#it-%s [data-v=ok]' % I[0], lambda: pg.click('#it-%s [data-v=ok]' % I[0]))
     if pg.locator('#it-%s [data-act=zoom2]' % I[1]).count():
@@ -118,7 +121,7 @@ def run(lang, b):
     if pg.locator('.modal').count():
         S('A part is Not OK, so the app reminds you about F45. Read it and tap the button.', 'Ada bahagian Tidak OK, jadi aplikasi mengingatkan tentang F45. Baca dan tekan butang.', '.modal [data-x="1"]', lambda: pg.click('.modal [data-x="1"]'))
     pg.wait_for_selector('.rcard'); pg.evaluate("window.scrollTo(0,0);0")
-    S('Done. The inspection now has a Batch No. and waits for QC to check.', 'Siap. Pemeriksaan kini ada Batch No. dan menunggu QC menyemak.', '.rcard')
+    S('Done. The inspection now has a Report Ref No. and waits for QC to check.', 'Siap. Pemeriksaan kini ada No. Rujukan Laporan dan menunggu QC menyemak.', '.rcard')
     end('Next: QC checks the inspection.', 'Seterusnya: QC menyemak pemeriksaan.')
     signout()
 
@@ -135,7 +138,8 @@ def run(lang, b):
     S('Each part shows "Done by" with the name of the person who answered it.', 'Setiap bahagian menunjukkan "Done by" dengan nama orang yang menjawabnya.', '#it-%s .pby' % I[0])
     for i in I[h:]: pg.click('#it-%s [data-v=ok]' % i)
     S('Operator B answers the parts at their station.', 'Operator B jawab bahagian di stesen beliau.', '#it-%s' % I[-1])
-    S('The last operator taps "Submit for check".', 'Operator terakhir tekan "Hantar untuk semakan".', '[data-act=submit]', lambda: (pg.click('[data-act=submit]'), pg.wait_for_selector('.modal')))
+    pg.fill('#r-job', 'B/N 24118')
+    S('The last operator checks the Batch No., then taps "Submit for check".', 'Operator terakhir semak Batch No., kemudian tekan "Hantar untuk semakan".', '[data-act=submit]', lambda: (pg.click('[data-act=submit]'), pg.wait_for_selector('.modal')))
     S('Tap "Submit".', 'Tekan "Hantar".', '.modal [data-x="1"]', lambda: (pg.click('.modal [data-x="1"]'), pg.wait_for_timeout(600)))
     if pg.locator('.modal').count(): pg.click('.modal [data-x="1"]')
     pg.wait_for_selector('.rcard'); pg.evaluate("window.scrollTo(0,0);0")
