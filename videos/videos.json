@@ -1,0 +1,106 @@
+{
+ "videos": [
+  {
+   "key": "signin",
+   "en": "Sign in and find your way around",
+   "bm": "Log masuk dan kenali aplikasi",
+   "who_en": "Everyone",
+   "who_bm": "Semua pengguna",
+   "files": {
+    "bm": {
+     "file": "v1-signin-bm.mp4",
+     "secs": 47
+    },
+    "en": {
+     "file": "v1-signin-en.mp4",
+     "secs": 46
+    }
+   }
+  },
+  {
+   "key": "inspect",
+   "en": "Do a machine inspection",
+   "bm": "Buat pemeriksaan mesin",
+   "who_en": "Operator",
+   "who_bm": "Operator",
+   "files": {
+    "bm": {
+     "file": "v2-inspect-bm.mp4",
+     "secs": 100
+    },
+    "en": {
+     "file": "v2-inspect-en.mp4",
+     "secs": 97
+    }
+   }
+  },
+  {
+   "key": "share",
+   "en": "Two operators, one inspection",
+   "bm": "Dua operator, satu pemeriksaan",
+   "who_en": "Operators",
+   "who_bm": "Operator",
+   "files": {
+    "bm": {
+     "file": "v3-share-bm.mp4",
+     "secs": 61
+    },
+    "en": {
+     "file": "v3-share-en.mp4",
+     "secs": 59
+    }
+   }
+  },
+  {
+   "key": "check",
+   "en": "QC: decide and sign Check by",
+   "bm": "QC: buat keputusan dan tandatangan Check by",
+   "who_en": "QC (Check by)",
+   "who_bm": "QC (Check by)",
+   "files": {
+    "bm": {
+     "file": "v4-check-bm.mp4",
+     "secs": 75
+    },
+    "en": {
+     "file": "v4-check-en.mp4",
+     "secs": 74
+    }
+   }
+  },
+  {
+   "key": "verify",
+   "en": "Release a hold and Verify by",
+   "bm": "Lepaskan tahanan dan Verify by",
+   "who_en": "Production Executive (Verify by)",
+   "who_bm": "Production Executive (Verify by)",
+   "files": {
+    "bm": {
+     "file": "v5-verify-bm.mp4",
+     "secs": 64
+    },
+    "en": {
+     "file": "v5-verify-en.mp4",
+     "secs": 60
+    }
+   }
+  },
+  {
+   "key": "pdf",
+   "en": "PDF, printing and old records",
+   "bm": "PDF, cetakan dan rekod lama",
+   "who_en": "Everyone",
+   "who_bm": "Semua pengguna",
+   "files": {
+    "bm": {
+     "file": "v6-pdf-bm.mp4",
+     "secs": 30
+    },
+    "en": {
+     "file": "v6-pdf-en.mp4",
+     "secs": 28
+    }
+   }
+  }
+ ]
+}

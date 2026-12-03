@@ -1,9 +1,9 @@
 """Builds guide.html (English + Bahasa Malaysia) and the two printable PDFs from the text below and guide/g-*.jpg.
 Run from the repo root after tests/guide_shots.py:  python3 tests/build_guide.py"""
-import os, html, threading, http.server, functools
+import os, json, html, threading, http.server, functools
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 URL = 'https://gfbtammy-droid.github.io/gfb-machine-inspection/'
-UPDATED = '30/11/2026'
+UPDATED = '03/12/2026'
 # Each chapter: (id, who, EN title, BM title, [steps]).  Step: (image key or '', EN html, BM html).  'wide' images are PC screens.
 WIDE = {'records', 'users', 'add-user', 'setup', 'form-view', 'delete'}
 C = [
@@ -114,7 +114,8 @@ def lang_block(L):
     h += '<section class="ch flow"><h2>%s</h2><div class="fl"><div><b>1. Done by</b><span>%s</span></div><i>&#10140;</i><div><b>2. Check by</b><span>%s</span></div><i>&#10140;</i><div><b>3. Verify by</b><span>%s</span></div></div><p class="small">%s</p></section>' % (
         T('How the checklist moves', 'Aliran senarai semak'), T('Operator inspects the machine and submits', 'Operator memeriksa mesin dan hantar'), T('QC checks each inspection and decides on any Not OK part', 'QC menyemak setiap pemeriksaan dan membuat keputusan untuk bahagian Tidak OK'), T('Production Executive verifies the day', 'Production Executive mengesahkan hari itu'),
         T('Every machine is inspected before production starts and at each product change-over (procedure P07). If a part is Not OK, QC or the Production Executive decides Can proceed or Hold before the machine is used.', 'Setiap mesin diperiksa sebelum pengeluaran bermula dan pada setiap pertukaran produk (prosedur P07). Jika ada bahagian Tidak OK, QC atau Production Executive membuat keputusan Boleh teruskan atau Tahan sebelum mesin digunakan.'))
-    NEW = [('Several operators can share one inspection, one station each. Every part records who answered it (Done by).', 'Beberapa operator boleh berkongsi satu pemeriksaan, satu stesen setiap seorang. Setiap bahagian merekod siapa yang menjawabnya (Done by).'),
+    NEW = [('Video lessons: 6 short videos below, in English and BM.', 'Video pembelajaran: 6 video pendek di bawah, dalam Bahasa Inggeris dan BM.'),
+           ('Several operators can share one inspection, one station each. Every part records who answered it (Done by).', 'Beberapa operator boleh berkongsi satu pemeriksaan, satu stesen setiap seorang. Setiap bahagian merekod siapa yang menjawabnya (Done by).'),
            ('Optional photo for a Not OK or Missing part. The photos are in the PDF.', 'Gambar pilihan untuk bahagian Tidak OK atau Tiada. Gambar dimasukkan dalam PDF.'),
            ('Decisions are never overwritten: every earlier decision is kept. Only Verify by can change or release a Major hold, with a reason. F45 no. box for Major issues.', 'Keputusan tidak pernah ditimpa: setiap keputusan terdahulu disimpan. Hanya Verify by boleh mengubah atau melepaskan tahanan Isu Besar, dengan sebab. Kotak no. F45 untuk Isu Besar.'),
            ('Batch No. is automatic. Nobody types it.', 'Batch No. adalah automatik. Tiada siapa perlu taip.'),
@@ -129,11 +130,30 @@ def lang_block(L):
            ('Condition criteria are shown in Bahasa Malaysia when the app is in BM (the printed F52 stays in English).', 'Kriteria keadaan dipapar dalam Bahasa Malaysia apabila aplikasi dalam BM (cetakan F52 kekal dalam Bahasa Inggeris).'),
            ('This guide is inside the app under the Guide tab.', 'Panduan ini ada dalam aplikasi di bawah tab Panduan.')]
     h += '<section class="ch flow new"><h2>%s</h2><ul>%s</ul></section>' % (T('What is new (%s)' % UPDATED, 'Apa yang baharu (%s)' % UPDATED), ''.join('<li>%s</li>' % x[i] for x in NEW))
+    h += video_block(L, T)
     h += ''.join(chapter(n + 1, c, L) for n, c in enumerate(C))
     h += '<section class="ch" id="faq-%s"><h2><span class="no">%d</span>%s</h2><table class="faq"><tr><th>%s</th><th>%s</th></tr>' % (L, len(C) + 1, T('Common problems', 'Masalah biasa'), T('Problem', 'Masalah'), T('What to do', 'Apa perlu dibuat'))
     h += ''.join('<tr><td>%s</td><td>%s</td></tr>' % ((q, a) if L == 'en' else (qb, ab)) for q, a, qb, ab in FAQ) + '</table></section></div>'
     return h
+def video_block(L, T):
+    """Short tutorial videos made by tests/make_videos.py (videos/videos.json). Shown on screen only."""
+    p = os.path.join(ROOT, 'videos', 'videos.json')
+    if not os.path.exists(p): return ''
+    vs = json.load(open(p))['videos']; items = ''
+    for n, v in enumerate(vs, 1):
+        f = v['files'].get(L) or v['files'].get('en')
+        if not f: continue
+        items += ('<figure class="vid"><video controls playsinline preload="none" poster="videos/%s" src="videos/%s"></video>'
+                  '<figcaption><b>%d. %s</b><span>%s &middot; %s</span></figcaption></figure>') % (
+            f['file'].replace('.mp4', '.jpg'), f['file'], n, html.escape(v[L] if L in v else v['en']), html.escape(T('For: ', 'Untuk: ') + (v['who_' + L])), T('%d sec', '%d saat') % f['secs'])
+    return ('<section class="ch flow" id="videos-%s"><h2>%s</h2><p class="small no-print">%s</p><div class="vids no-print">%s</div><p class="print-only small">%s</p></section>') % (
+        L, T('Video lessons', 'Video pembelajaran'),
+        T('Short videos, about 1 minute each. The orange circle shows what to tap. Screens are from a test copy with made-up names.', 'Video pendek, kira-kira 1 minit setiap satu. Bulatan oren menunjukkan apa yang perlu ditekan. Skrin daripada salinan ujian dengan nama rekaan.'),
+        items, T('The video lessons are in the app: open the Guide tab.', 'Video pembelajaran ada dalam aplikasi: buka tab Panduan.'))
+
 CSS = """
+.vids{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}.vid{margin:0}.vid video{width:100%;aspect-ratio:9/16;background:#0f3d2e;border-radius:10px;display:block}
+.vid figcaption{margin-top:6px;font-size:14px;line-height:1.35}.vid figcaption span{display:block;color:var(--muted);font-size:12.5px}.print-only{display:none}
 :root{--bg:#eef2f2;--surface:#fff;--ink:#152226;--muted:#5a6b70;--line:#d5dddd;--accent:#0d6b5f;--soft:#dcefeb;--ok:#2e7d3c;--bad:#b3261e}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 .bar{position:sticky;top:0;z-index:5;background:var(--accent);color:#fff;display:flex;gap:8px;align-items:center;padding:8px 12px;flex-wrap:wrap}
@@ -161,7 +181,7 @@ table.mini{border-collapse:collapse;margin:8px 0;width:100%}table.mini td{border
 .fl{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap}.fl div{flex:1;min-width:150px;background:var(--soft);border-radius:10px;padding:10px}.fl b{display:block;color:var(--accent)}.fl span{font-size:14.5px}.fl i{align-self:center;font-style:normal;color:var(--accent);font-size:20px}
 table.faq{border-collapse:collapse;width:100%}table.faq th,table.faq td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}table.faq th{background:var(--soft)}table.faq td:first-child{font-weight:600;width:38%}
 [hidden]{display:none!important}
-@media print{@page{size:A4;margin:12mm}body{background:#fff;font-size:11pt}.no-print,.bar{display:none!important}main{max-width:none;padding:0}
+@media print{@page{size:A4;margin:12mm}.print-only{display:block!important}body{background:#fff;font-size:11pt}.no-print,.bar{display:none!important}main{max-width:none;padding:0}
  .ch,.cover{border:0;padding:0;border-radius:0}.ch{page-break-before:always;break-before:page}.ch.flow{page-break-before:auto;break-before:auto;margin-top:8mm}
  .steps li{break-inside:avoid;page-break-inside:avoid;padding:3mm 0}.steps li.haspic{grid-template-columns:34px 1fr 62mm}.steps li.haspic.w{grid-template-columns:34px 1fr}.steps li.w img{max-width:150mm}
  .steps img{box-shadow:none}.no,.tag,.fl div,table.faq th,.url,.steps li::before{-webkit-print-color-adjust:exact;print-color-adjust:exact}table.faq tr{break-inside:avoid}}
