@@ -13,7 +13,7 @@
     },
     "bm": {
      "file": "v1-signin-bm.mp4",
-     "secs": 47
+     "secs": 60
     }
    }
   },
@@ -30,7 +30,7 @@
     },
     "bm": {
      "file": "v2-inspect-bm.mp4",
-     "secs": 110
+     "secs": 131
     }
    }
   },
@@ -47,7 +47,7 @@
     },
     "bm": {
      "file": "v3-share-bm.mp4",
-     "secs": 62
+     "secs": 74
     }
    }
   },
@@ -64,7 +64,7 @@
     },
     "bm": {
      "file": "v4-check-bm.mp4",
-     "secs": 75
+     "secs": 100
     }
    }
   },
@@ -81,7 +81,7 @@
     },
     "bm": {
      "file": "v5-verify-bm.mp4",
-     "secs": 64
+     "secs": 77
     }
    }
   },
@@ -98,7 +98,7 @@
     },
     "bm": {
      "file": "v6-pdf-bm.mp4",
-     "secs": 30
+     "secs": 45
     }
    }
   }

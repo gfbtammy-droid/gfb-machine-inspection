@@ -264,7 +264,7 @@ if __name__ == '__main__':
     done = {}
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--lang=en-GB', '--no-sandbox'], env=dict(os.environ, LANGUAGE='en_GB', LANG='en_GB.UTF-8'))
-        for lang in (os.environ.get('LANGS') or 'en bm').split():
+        for lang in (os.environ.get('LANGS') or 'en').split():   # BM voice: see tests/bm_voice/README.md
             def render(key, frames, lang=lang): done[(lang, key)] = encode(lang, key, frames)
             globals()['render'] = render
             run(lang, b); print('recorded', lang)
