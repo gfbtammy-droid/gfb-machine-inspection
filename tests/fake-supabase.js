@@ -51,8 +51,9 @@
         const n = {c: x.c, p, r: rm, by: same ? o.by : me.id, bn: same ? o.bn : me.name, at: same ? o.at : now}; const ph = (x.c === 'ng' || p === 'n') && Array.isArray(x.ph) ? x.ph.filter(q => q.startsWith(r.id + '/')).slice(0, 3) : []; if (ph.length) n.ph = ph; clean[it.id] = n; } else missing++; }));
       if (a.p_submit && missing) E(missing + ' bahagian belum diperiksa / ' + missing + ' part(s) not yet inspected');
       if (a.p_submit && !a.p_time) E('Masa diperlukan / Time is required');
+      if (a.p_submit && !String(a.p_batch || '').trim()) E('x / Please fill in the Batch No. (production job)');
       if (a.p_submit && !/^\d{6}-\d+$/.test(r.batch)) { const ym = i.date.slice(0, 7).replace('-', ''); do { DB.ctr[ym] = (DB.ctr[ym] || 0) + 1; r.batch = ym + '-' + String(DB.ctr[ym]).padStart(3, '0'); } while (DB.insp.some(x => x.rounds.some(y => y !== r && y.batch === r.batch))); }
-      Object.assign(r, {time: a.p_time, refs: a.p_refs || {}, items: clean, ng: bad, status: a.p_submit ? 'submitted' : 'draft', submitted_at: a.p_submit ? now : null, submit_name: a.p_submit ? me.name : null, updated_at: now});
+      Object.assign(r, {job: String(a.p_batch || '').trim().slice(0, 40), time: a.p_time, refs: a.p_refs || {}, items: clean, ng: bad, status: a.p_submit ? 'submitted' : 'draft', submitted_at: a.p_submit ? now : null, submit_name: a.p_submit ? me.name : null, updated_at: now});
       if (a.p_submit) { r.note = null; lg('round_submit', i, {round: r.seq}); }
       return {status: r.status, ng: bad, missing, batch: r.batch};
     },

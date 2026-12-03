@@ -75,7 +75,7 @@ create table if not exists public.mic_log (
 );
 create index if not exists mic_log_insp_ix on public.mic_log (inspection_id);
 
--- Running batch numbers for inspection rounds: one counter per month (YYYYMM-NNN).
+-- Report Ref No. (stored in mic_rounds.batch) for inspection rounds: one counter per month (YYYYMM-NNN).
 create table if not exists public.mic_counters (
   ym text primary key,
   n  int  not null
@@ -90,6 +90,9 @@ alter table public.mic_users alter column funcs set not null;
 -- who pressed Submit (an inspection can be shared by several operators; each part carries its own Done by)
 alter table public.mic_rounds add column if not exists submit_by uuid;
 alter table public.mic_rounds add column if not exists submit_name text;
+-- 'batch' holds the automatic Report Ref No. (YYYYMM-NNN). 'job_batch' is the production batch / job number
+-- the operator types: the job this inspection was done after.
+alter table public.mic_rounds add column if not exists job_batch text not null default '';
 
 
 alter table public.mic_users       enable row level security;
@@ -292,7 +295,7 @@ $$;
 
 create or replace function public.mic_round_json(r public.mic_rounds, p_full boolean) returns jsonb
 language sql stable set search_path = public as $$
-  select jsonb_build_object('id', r.id, 'seq', r.seq, 'time', r.time_text, 'batch', r.batch, 'status', r.status, 'ng', r.ng,
+  select jsonb_build_object('id', r.id, 'seq', r.seq, 'time', r.time_text, 'batch', r.batch, 'job', r.job_batch, 'status', r.status, 'ng', r.ng,
     'done_by', r.done_by, 'done_name', r.done_name, 'submitted_at', r.submitted_at, 'submit_name', r.submit_name,
     'done_names', coalesce((select jsonb_agg(n order by f) from (select e.value->>'bn' as n, min(e.value->>'at') as f
         from jsonb_each(r.items) e where coalesce(e.value->>'bn', '') <> '' group by 1) q), '[]'::jsonb),
@@ -429,6 +432,9 @@ begin
     if btrim(coalesce(p_time, '')) = '' then
       raise exception 'Masa diperlukan / Time is required';
     end if;
+    if btrim(coalesce(p_batch, '')) = '' then
+      raise exception 'Sila isi Batch No. (kerja pengeluaran) / Please fill in the Batch No. (production job)';
+    end if;
     if v_batch = '' then   -- running batch number YYYYMM-NNN, given once when the round is first submitted
       v_ym := to_char(i.insp_date, 'YYYYMM');
       loop   -- skip any number already in use (e.g. set by hand)
@@ -438,7 +444,7 @@ begin
       end loop;
     end if;
   end if;
-  update public.mic_rounds set time_text = left(btrim(coalesce(p_time, '')), 20), batch = v_batch,
+  update public.mic_rounds set time_text = left(btrim(coalesce(p_time, '')), 20), batch = v_batch, job_batch = left(btrim(coalesce(p_batch, '')), 40),
          refs = v_refs, items = v_clean, ng = bad, updated_at = now(),
          status = case when p_submit then 'submitted' else 'draft' end,
          submitted_at = case when p_submit then now() else null end,
@@ -613,7 +619,7 @@ begin
   if i.status = 'verified' then
     raise exception 'Senarai semak yang telah disahkan mesti dibuka semula dahulu / A verified checklist must be reopened first';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('no', seq, 'status', status, 'batch', batch, 'done_by', done_name, 'check_by', check_name, 'not_ok', ng) order by seq), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('no', seq, 'status', status, 'batch', batch, 'job', job_batch, 'done_by', done_name, 'check_by', check_name, 'not_ok', ng) order by seq), '[]'::jsonb)
     into v from public.mic_rounds where inspection_id = p_id;
   delete from public.mic_inspections where id = p_id;
   perform public.mic_addlog('inspection_delete', p_id, null, jsonb_build_object('machine', i.machine, 'name', i.template->>'name',
@@ -683,12 +689,12 @@ begin
   end if;
   select * into r from public.mic_rounds where id = p_round for update;
   if not found then raise exception 'Pemeriksaan tidak dijumpai / Inspection not found'; end if;
-  if r.status = 'draft' or r.batch = '' then raise exception 'Pemeriksaan ini belum ada nombor batch / This inspection has no batch number yet'; end if;
+  if r.status = 'draft' or r.batch = '' then raise exception 'Pemeriksaan ini belum ada No. Rujukan Laporan / This inspection has no Report Ref No. yet'; end if;
   select * into i from public.mic_inspections where id = r.inspection_id;
   if i.status = 'verified' then raise exception 'Senarai semak yang telah disahkan mesti dibuka semula dahulu / A verified checklist must be reopened first'; end if;
   if v_new = r.batch then return; end if;
   if exists (select 1 from public.mic_rounds where batch = v_new and id <> p_round) then
-    raise exception 'Nombor batch % sudah digunakan / Batch number % is already used', v_new, v_new;
+    raise exception 'No. Rujukan Laporan % sudah digunakan / Report Ref No. % is already used', v_new, v_new;
   end if;
   update public.mic_rounds set batch = v_new, updated_at = now() where id = p_round;
   v_num := public.mic_batch_num(v_new);
