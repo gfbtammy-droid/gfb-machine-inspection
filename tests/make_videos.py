@@ -260,7 +260,7 @@ def encode(lang, key, frames):
     return out, sum(x[1] for x in frames)
 
 if __name__ == '__main__':
-    shutil.rmtree(TMP, ignore_errors=True)
+    for l in (os.environ.get('LANGS') or 'en bm').split(): shutil.rmtree(os.path.join(TMP, l), ignore_errors=True)
     done = {}
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--lang=en-GB', '--no-sandbox'], env=dict(os.environ, LANGUAGE='en_GB', LANG='en_GB.UTF-8'))
